@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pac-Man Clone</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #111;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 30px rgba(0, 100, 255, 0.4);
+            border-radius: 8px;
+            padding: 20px;
+            background-color: #000;
+        }
+        canvas {
+            background-color: black;
+            display: block;
+        }
+        #ui {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 15px;
+            font-size: 24px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .score span { color: #fceb5b; }
+        .level span { color: #00ff00; }
+        .lives { color: #ff0000; }
+        .lives span { font-size: 28px; }
+        
+        #game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            padding: 40px;
+            border: 3px solid #fceb5b;
+            border-radius: 12px;
+            text-align: center;
+            display: none;
+            backdrop-filter: blur(4px);
+        }
+        #game-over h1 {
+            margin-top: 0;
+            font-size: 48px;
+            letter-spacing: 2px;
+        }
+        #game-over button {
+            background: #fceb5b;
+            color: black;
+            border: none;
+            padding: 12px 24px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            border-radius: 6px;
+            font-family: 'Courier New', Courier, monospace;
+            transition: all 0.2s;
+        }
+        #game-over button:hover {
+            background: white;
+            transform: scale(1.05);
+        }
+        .controls-hint {
+            margin-top: 20px;
+            color: #888;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="ui">
+            <div class="score">Score <span id="score">0</span></div>
+            <div class="level">Level <span id="level">1</span></div>
+            <div class="lives">Lives <span id="lives">♥♥♥</span></div>
+        </div>
+        <canvas id="gameCanvas" width="570" height="570"></canvas>
+        <div id="game-over">
+            <h1 id="game-over-title">GAME OVER</h1>
+            <p id="final-score">Final Score: 0</p>
+            <button onclick="startGame()">PLAY AGAIN</button>
+        </div>
+    </div>
+    <div class="controls-hint">Use Arrow Keys to Move</div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const levelElement = document.getElementById('level');
+        const livesElement = document.getElementById('lives');
+        const gameOverScreen = document.getElementById('game-over');
+        const gameOverTitle = document.getElementById('game-over-title');
+        const finalScoreElement = document.getElementById('final-score');
+
+        const TILE_SIZE = 30;
+        const ROWS = 19;
+        const COLS = 19;
+
+        // 0: empty, 1: wall, 2: dot, 3: power pellet, 4: gate
+        const maps = [
+            [ // Level 1
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+                [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+                [1,3,1,1,2,1,1,1,2,1,2,1,1,1,2,1,1,3,1],
+                [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+                [1,2,1,1,2,1,2,1,1,1,1,1,2,1,2,1,1,2,1],
+                [1,2,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,2,1],
+                [1,1,1,1,2,1,1,1,0,1,0,1,1,1,2,1,1,1,1],
+                [0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0],
+                [1,1,1,1,2,1,0,1,1,4,1,1,0,1,2,1,1,1,1],
+                [0,0,0,0,2,0,0,1,0,0,0,1,0,0,2,0,0,0,0],
+                [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+                [0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0],
+                [1,1,1,1,2,1,2,1,1,1,1,1,2,1,2,1,1,1,1],
+                [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+                [1,3,1,1,2,1,1,1,2,1,2,1,1,1,2,1,1,3,1],
+                [1,2,2,1,2,2,2,2,2,0,2,2,2,2,2,1,2,2,1],
+                [1,1,2,1,2,1,2,1,1,1,1,1,2,1,2,1,2,1,1],
+                [1,2,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,2,1],
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+            ],
+            [ // Level 2
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+                [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+                [1,3,1,1,1,2,1,1,1,1,1,1,1,2,1,1,1,3,1],
+                [1,2,2,2,1,2,2,2,2,1,2,2,2,2,1,2,2,2,1],
+                [1,1,1,2,1,2,1,1,2,1,2,1,1,2,1,2,1,1,1],
+                [0,0,1,2,1,2,1,2,2,2,2,2,1,2,1,2,1,0,0],
+                [1,1,1,1,2,1,1,1,0,1,0,1,1,1,2,1,1,1,1],
+                [0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0],
+                [1,1,1,1,2,1,0,1,1,4,1,1,0,1,2,1,1,1,1],
+                [0,0,0,0,2,0,0,1,0,0,0,1,0,0,2,0,0,0,0],
+                [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+                [0,0,1,2,2,1,0,0,0,0,0,0,0,1,2,2,1,0,0],
+                [1,1,1,1,1,2,1,1,2,1,2,1,1,2,1,1,1,1,1],
+                [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+                [1,2,1,1,1,2,1,1,1,1,1,1,1,2,1,1,1,2,1],
+                [1,2,2,3,1,2,2,2,2,0,2,2,2,2,1,3,2,2,1],
+                [1,1,1,2,1,2,1,1,1,1,1,1,1,2,1,2,1,1,1],
+                [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+            ],
+            [ // Level 3
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+                [1,3,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,3,1],
+                [1,2,1,1,2,1,2,1,2,1,2,1,2,1,2,1,1,2,1],
+                [1,2,1,1,2,2,2,1,2,2,2,1,2,2,2,1,1,2,1],
+                [1,2,2,2,2,1,1,1,1,1,1,1,1,1,2,2,2,2,1],
+                [1,1,1,1,2,2,2,2,2,1,2,2,2,2,2,1,1,1,1],
+                [1,1,1,1,2,1,1,1,0,1,0,1,1,1,2,1,1,1,1],
+                [0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0],
+                [1,1,1,1,2,1,0,1,1,4,1,1,0,1,2,1,1,1,1],
+                [0,0,0,0,2,0,0,1,0,0,0,1,0,0,2,0,0,0,0],
+                [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+                [0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0],
+                [1,1,1,1,2,1,1,1,1,1,1,1,1,1,2,1,1,1,1],
+                [1,2,1,1,2,2,2,2,2,1,2,2,2,2,2,1,1,2,1],
+                [1,2,1,1,1,1,1,1,2,1,2,1,1,1,1,1,1,2,1],
+                [1,3,2,2,2,2,2,2,2,0,2,2,2,2,2,2,2,3,1],
+                [1,1,1,1,1,1,2,1,1,1,1,1,2,1,1,1,1,1,1],
+                [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+                [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+            ]
+        ];
+
+        let map = [];
+        let score = 0;
+        let lives = 5;
+        let currentLevel = 1;
+        let gameLoop;
+        let isPowerMode = false;
+        let powerModeTimer = null;
+        let dotsTotal = 0;
+
+        let particles = [];
+        let popups = [];
+        let hitStopTimer = 0;
+        let shakeTime = 0;
+
+        const player = {
+            x: 0, y: 0, 
+            vx: 0, vy: 0, 
+            radius: 12, speed: 2.8,
+            angle: 0,
+            mouthOpen: 0,
+            mouthDir: 1,
+            dead: false
+        };
+
+        const ghosts = [];
+        const ghostColors = ['#ff0000', '#ffb8ff', '#00ffff', '#ffb852']; // Blinky, Pinky, Inky, Clyde
+        
+        // Spawn positions (grid coordinates)
+        const PacManSpawn = {c: 9, r: 15};
+        const GhostSpawns = [
+            {c: 9, r: 7}, // Top outside setup
+            {c: 8, r: 9}, // inside left
+            {c: 10, r: 9}, // inside right
+            {c: 9, r: 9}  // inside center
+        ];
+
+        function initMap() {
+            map = [];
+            dotsTotal = 0;
+            let currentMapTemplate = maps[(currentLevel - 1) % maps.length];
+            for (let r = 0; r < ROWS; r++) {
+                let row = [];
+                for (let c = 0; c < COLS; c++) {
+                    row.push(currentMapTemplate[r][c]);
+                    if (currentMapTemplate[r][c] === 2 || currentMapTemplate[r][c] === 3) dotsTotal++;
+                }
+                map.push(row);
+            }
+        }
+
+        function spawnEntities() {
+            player.x = PacManSpawn.c * TILE_SIZE + TILE_SIZE/2;
+            player.y = PacManSpawn.r * TILE_SIZE + TILE_SIZE/2;
+            player.vx = 0;
+            player.vy = 0;
+            player.angle = 0;
+            player.dead = false;
+            
+            ghosts.length = 0;
+            let ghostBaseSpeed = 1.6 + (currentLevel - 1) * 0.1;
+            if (ghostBaseSpeed > 2.5) ghostBaseSpeed = 2.5;
+
+            for(let i=0; i<4; i++) {
+                ghosts.push({
+                    x: GhostSpawns[i].c * TILE_SIZE + TILE_SIZE/2,
+                    y: GhostSpawns[i].r * TILE_SIZE + TILE_SIZE/2,
+                    vx: 0,
+                    vy: -ghostBaseSpeed, 
+                    color: ghostColors[i],
+                    speed: ghostBaseSpeed,
+                    isDead: false,
+                    state: i === 0 ? 'outside' : 'inside' // First ghost starts outside
+                });
+            }
+        }
+
+        function spawnParticles(x, y, color, count, speedMulti) {
+            for(let i=0; i<count; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 6 * speedMulti,
+                    vy: (Math.random() - 0.5) * 6 * speedMulti,
+                    life: 1.0,
+                    decay: Math.random() * 0.05 + 0.02,
+                    color: color,
+                    size: Math.random() * 4 + 1
+                });
+            }
+        }
+        
+        function spawnPopup(x, y, text, color) {
+            popups.push({ x: x, y: y, text: text, life: 1.0, color: color });
+        }
+
+        function hitStop(duration) { hitStopTimer = duration; }
+        function addShake(duration) { shakeTime = duration; }
+
+        function startGame() {
+            currentLevel = 1;
+            initMap();
+            spawnEntities();
+            score = 0;
+            lives = 5;
+            particles = [];
+            popups = [];
+            hitStopTimer = 0;
+            shakeTime = 0;
+            isPowerMode = false;
+            if(powerModeTimer) clearTimeout(powerModeTimer);
+            updateUI();
+            gameOverScreen.style.display = 'none';
+            if(gameLoop) cancelAnimationFrame(gameLoop);
+            requestAnimationFrame(update);
+        }
+
+        function nextLevel() {
+            currentLevel++;
+            initMap();
+            spawnEntities();
+            particles = [];
+            popups = [];
+            hitStopTimer = 0;
+            shakeTime = 0;
+            isPowerMode = false;
+            if(powerModeTimer) clearTimeout(powerModeTimer);
+            updateUI();
+        }
+
+        function restartLevel() {
+            spawnEntities();
+            particles = [];
+            popups = [];
+            hitStopTimer = 0;
+            shakeTime = 0;
+            isPowerMode = false;
+            if(powerModeTimer) clearTimeout(powerModeTimer);
+            if(gameLoop) cancelAnimationFrame(gameLoop);
+            requestAnimationFrame(update);
+        }
+
+        function updateUI() {
+            scoreElement.textContent = score;
+            if (levelElement) levelElement.textContent = currentLevel;
+            let hearts = '';
+            for(let i=0; i<lives; i++) hearts += '♥';
+            livesElement.textContent = hearts;
+        }
+
+        // Input handling with queueing for smoother turns
+        let nextVx = 0, nextVy = 0;
+        
+        window.addEventListener('keydown', e => {
+            if(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                e.preventDefault(); // prevent scrolling
+            }
+            if(e.key === 'ArrowUp') { nextVx = 0; nextVy = -player.speed; }
+            if(e.key === 'ArrowDown') { nextVx = 0; nextVy = player.speed; }
+            if(e.key === 'ArrowLeft') { nextVx = -player.speed; nextVy = 0; }
+            if(e.key === 'ArrowRight') { nextVx = player.speed; nextVy = 0; }
+        });
+
+        // Collision detection
+        function checkCollision(x, y, radius) {
+            const margin = 2; // small margin to fit through corridors
+            const corners = [
+                {x: x - radius + margin, y: y - radius + margin},
+                {x: x + radius - margin, y: y - radius + margin},
+                {x: x - radius + margin, y: y + radius - margin},
+                {x: x + radius - margin, y: y + radius - margin}
+            ];
+
+            for (let c of corners) {
+                // handle teleport tunnel gracefully
+                if (c.x < 0 || c.x >= COLS * TILE_SIZE) continue;
+                
+                let col = Math.floor(c.x / TILE_SIZE);
+                let row = Math.floor(c.y / TILE_SIZE);
+                if (map[row] && (map[row][col] === 1 || map[row][col] === 4)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updatePlayer() {
+            // Tunnel teleportation
+            if (player.x < -TILE_SIZE/2) player.x = COLS * TILE_SIZE + TILE_SIZE/2;
+            if (player.x > COLS * TILE_SIZE + TILE_SIZE/2) player.x = -TILE_SIZE/2;
+
+            // Attempt to apply next requested velocity
+            if (nextVx !== 0 || nextVy !== 0) {
+                if (!checkCollision(player.x + nextVx, player.y + nextVy, player.radius)) {
+                    player.vx = nextVx;
+                    player.vy = nextVy;
+                    // Strict alignment when turning 90 degrees
+                    if (player.vx !== 0) player.y = Math.floor(player.y / TILE_SIZE) * TILE_SIZE + TILE_SIZE/2;
+                    if (player.vy !== 0) player.x = Math.floor(player.x / TILE_SIZE) * TILE_SIZE + TILE_SIZE/2;
+                    // Only consume the turn if it was successful or we were stationary
+                    nextVx = 0;
+                    nextVy = 0;
+                }
+            }
+
+            if (!checkCollision(player.x + player.vx, player.y + player.vy, player.radius)) {
+                player.x += player.vx;
+                player.y += player.vy;
+            } else {
+                // stop if hitting wall
+                player.vx = 0;
+                player.vy = 0;
+            }
+
+            // Update angle for drawing
+            if (player.vx > 0) player.angle = 0;
+            if (player.vx < 0) player.angle = Math.PI;
+            if (player.vy > 0) player.angle = Math.PI/2;
+            if (player.vy < 0) player.angle = -Math.PI/2;
+
+            // Eat dots
+            let centerCol = Math.floor(player.x / TILE_SIZE);
+            let centerRow = Math.floor(player.y / TILE_SIZE);
+            if (map[centerRow] && map[centerRow][centerCol]) {
+                let px = centerCol * TILE_SIZE + TILE_SIZE/2;
+                let py = centerRow * TILE_SIZE + TILE_SIZE/2;
+                if (map[centerRow][centerCol] === 2) {
+                    map[centerRow][centerCol] = 0;
+                    score += 10;
+                    dotsTotal--;
+                    spawnParticles(px, py, '#ffffff', 4, 0.4);
+                    updateUI();
+                } else if (map[centerRow][centerCol] === 3) {
+                    map[centerRow][centerCol] = 0;
+                    score += 50;
+                    dotsTotal--;
+                    spawnParticles(px, py, '#ffb8ae', 15, 1.5);
+                    addShake(5);
+                    activatePowerMode();
+                    updateUI();
+                }
+            }
+
+            // Mouth animation
+            player.mouthOpen += 0.05 * player.mouthDir;
+            if (player.mouthOpen >= 0.25 || player.mouthOpen <= 0) player.mouthDir *= -1;
+        }
+
+        function activatePowerMode() {
+            isPowerMode = true;
+            ghosts.forEach(g => { 
+                if(!g.isDead) { 
+                    g.vx *= -1; 
+                    g.vy *= -1; 
+                } 
+            });
+            if(powerModeTimer) clearTimeout(powerModeTimer);
+            let duration = Math.max(2000, 8000 - (currentLevel - 1) * 1000);
+            powerModeTimer = setTimeout(() => {
+                isPowerMode = false;
+            }, duration);
+        }
+
+        function updateGhosts() {
+            ghosts.forEach(ghost => {
+                // Tunnel
+                if (ghost.x < -TILE_SIZE/2) ghost.x = COLS * TILE_SIZE + TILE_SIZE/2;
+                if (ghost.x > COLS * TILE_SIZE + TILE_SIZE/2) ghost.x = -TILE_SIZE/2;
+
+                let speed = isPowerMode && !ghost.isDead ? ghost.speed * 0.5 : ghost.speed;
+                if(ghost.isDead) speed = ghost.speed * 2.5;
+
+                let cCol = Math.floor(ghost.x / TILE_SIZE);
+                let cRow = Math.floor(ghost.y / TILE_SIZE);
+                
+                let passedCenter = false;
+                let cX = cCol * TILE_SIZE + TILE_SIZE/2;
+                let cY = cRow * TILE_SIZE + TILE_SIZE/2;
+                
+                // Ensure we only trigger EXACTLY once when we cross the middle point of the current tile
+                if (ghost.vx > 0 && ghost.x >= cX && ghost.x - ghost.vx <= cX) passedCenter = true;
+                else if (ghost.vx < 0 && ghost.x <= cX && ghost.x - ghost.vx >= cX) passedCenter = true;
+                else if (ghost.vy > 0 && ghost.y >= cY && ghost.y - ghost.vy <= cY) passedCenter = true;
+                else if (ghost.vy < 0 && ghost.y <= cY && ghost.y - ghost.vy >= cY) passedCenter = true;
+                else if (ghost.vx === 0 && ghost.vy === 0) passedCenter = true;
+
+                let tileId = cRow * COLS + cCol;
+                if (passedCenter && ghost.lastTile !== tileId) {
+                    ghost.lastTile = tileId;
+                    ghost.x = cX;
+                    ghost.y = cY;
+
+                    let cCol = Math.floor(ghost.x / TILE_SIZE);
+                    let cRow = Math.floor(ghost.y / TILE_SIZE);
+
+                    const dirs = [ 
+                        {x: speed, y: 0, dc: 1, dr: 0}, 
+                        {x: -speed, y: 0, dc: -1, dr: 0}, 
+                        {x: 0, y: speed, dc: 0, dr: 1}, 
+                        {x: 0, y: -speed, dc: 0, dr: -1} 
+                    ];
+                    let validMoves = [];
+
+                    for(let d of dirs) {
+                        // Prevent instant 180 reverse under normal conditions
+                        if(Math.sign(d.x) === -Math.sign(ghost.vx) && Math.sign(d.y) === -Math.sign(ghost.vy) && (ghost.vx!==0 || ghost.vy!==0)) continue;
+                        
+                        let nCol = cCol + d.dc;
+                        let nRow = cRow + d.dr;
+                        
+                        if (nCol < 0) nCol = COLS - 1;
+                        if (nCol >= COLS) nCol = 0;
+                        
+                        let tile = map[nRow] ? map[nRow][nCol] : 1;
+                        let isValid = true;
+                        if (tile === 1) isValid = false; // wall
+                        if (tile === 4 && !ghost.isDead && cRow <= 8) isValid = false; // cannot enter ghost house from outside
+
+                        if(isValid) {
+                            validMoves.push(d);
+                        }
+                    }
+
+                    if(validMoves.length > 0) {
+                        let target = {x: player.x, y: player.y};
+                        
+                        if (ghost.isDead) {
+                            // Target spawn house
+                            target = { x: GhostSpawns[3].c * TILE_SIZE + TILE_SIZE/2, y: GhostSpawns[3].r * TILE_SIZE + TILE_SIZE/2 };
+                        } else if (isPowerMode) {
+                            // Target corners randomly logic handled by scattering
+                            target = { x: Math.random() < 0.5 ? 0 : COLS*TILE_SIZE, y: Math.random() < 0.5 ? 0 : ROWS*TILE_SIZE };
+                        }
+
+                        // Evaluate distances based on grid index to avoid fractional distance anomalies
+                        let bestMove = validMoves[0];
+                        let minDist = Infinity;
+
+                        validMoves.forEach(m => {
+                            let tx = ghost.x + m.x;
+                            let ty = ghost.y + m.y;
+                            let dist = Math.hypot(tx - target.x, ty - target.y);
+                            if (dist < minDist) { minDist = dist; bestMove = m; }
+                        });
+                        
+                        // Adding randomness for ghost scatter/dumbness depending on ghost
+                        // Except when dead (needs to get back to base effectively)
+                        if (!ghost.isDead && Math.random() < 0.6) {
+                            bestMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+                        }
+
+                        // Override randomly to let them leave the spawn if stuck inside
+                        if (ghost.y > 8 * TILE_SIZE && ghost.y <= 10 * TILE_SIZE && ghost.x > 7 * TILE_SIZE && ghost.x < 11 * TILE_SIZE) {
+                             if (!ghost.isDead) {
+                                 bestMove = {x: 0, y: -speed}; // Try to force them up
+                                 if(!validMoves.find(v => v.x === 0 && v.y === -speed) && validMoves.length > 0) {
+                                     bestMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+                                 }
+                             }
+                        }
+
+                        ghost.vx = bestMove.x;
+                        ghost.vy = bestMove.y;
+                    } else {
+                        // Dead end
+                        ghost.vx *= -1;
+                        ghost.vy *= -1;
+                    }
+                }
+
+                ghost.x += ghost.vx;
+                ghost.y += ghost.vy;
+
+                // Player <-> Ghost collision
+                let distToPlayer = Math.hypot(ghost.x - player.x, ghost.y - player.y);
+                if (distToPlayer < player.radius + 8) {
+                    if (isPowerMode && !ghost.isDead) {
+                        ghost.isDead = true;
+                        score += 200;
+                        spawnParticles(ghost.x, ghost.y, ghost.color === '#0000FF' ? '#ffffff' : ghost.color, 35, 2);
+                        spawnPopup(ghost.x, ghost.y - 10, "200", "#00ff00");
+                        hitStop(8);
+                        addShake(6);
+                        updateUI();
+                    } else if (!ghost.isDead && !player.dead) {
+                        lives--;
+                        player.dead = true;
+                        spawnParticles(player.x, player.y, 'yellow', 60, 3);
+                        hitStop(40);
+                        addShake(20);
+                        updateUI();
+                        if (lives <= 0) {
+                            setTimeout(() => gameOver(false), 700);
+                            return;
+                        } else {
+                            setTimeout(() => restartLevel(), 700);
+                            return;
+                        }
+                    }
+                }
+
+                // Check if dead ghost arrived at base to revive
+                if (ghost.isDead) {
+                    let bx = GhostSpawns[3].c * TILE_SIZE + TILE_SIZE/2;
+                    let by = GhostSpawns[3].r * TILE_SIZE + TILE_SIZE/2;
+                    if (Math.hypot(ghost.x - bx, ghost.y - by) < TILE_SIZE) {
+                        ghost.isDead = false;
+                    }
+                }
+            });
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.save();
+            if (shakeTime > 0) {
+                let sx = (Math.random() - 0.5) * 12;
+                let sy = (Math.random() - 0.5) * 12;
+                ctx.translate(sx, sy);
+                if(hitStopTimer <= 0) shakeTime--;
+            }
+            if(hitStopTimer > 0 && shakeTime > 0) shakeTime--;
+
+            // Draw map
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    let tile = map[r][c];
+                    let x = c * TILE_SIZE;
+                    let y = r * TILE_SIZE;
+
+                    if (tile === 1) { 
+                        // Fancy Wall
+                        ctx.fillStyle = '#0909A6'; // inner background
+                        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+                        ctx.strokeStyle = '#2424ff'; // glow edge
+                        ctx.lineWidth = 2;
+                        
+                        // Round corners for better aesthetic
+                        ctx.beginPath();
+                        ctx.roundRect(x+2, y+2, TILE_SIZE-4, TILE_SIZE-4, 4);
+                        ctx.stroke();
+                        
+                    } else if (tile === 2) { 
+                        // Normal Pellet
+                        ctx.fillStyle = '#ffb8ae';
+                        ctx.beginPath();
+                        ctx.arc(x + TILE_SIZE/2, y + TILE_SIZE/2, 3, 0, Math.PI*2);
+                        ctx.fill();
+                    } else if (tile === 3) { 
+                        // Power Pellet
+                        ctx.fillStyle = '#ffb8ae';
+                        ctx.beginPath();
+                        ctx.arc(x + TILE_SIZE/2, y + TILE_SIZE/2, 8 + Math.sin(Date.now() / 150) * 2, 0, Math.PI*2);
+                        ctx.fill();
+                    } else if (tile === 4) { 
+                        // Ghost Gate
+                        ctx.fillStyle = '#ffb8ff';
+                        ctx.fillRect(x, y + TILE_SIZE/2 - 2, TILE_SIZE, 4);
+                    }
+                }
+            }
+
+            // Draw player
+            if (!player.dead) {
+                ctx.save();
+                ctx.translate(player.x, player.y);
+                ctx.rotate(player.angle);
+                ctx.fillStyle = '#ffff00';
+                ctx.beginPath();
+                let startAngle = player.mouthOpen * Math.PI;
+                let endAngle = (2 - player.mouthOpen) * Math.PI;
+                if(player.vx===0 && player.vy===0) { startAngle = 0.01; endAngle = Math.PI*1.99; }
+                ctx.arc(0, 0, player.radius, startAngle, endAngle);
+                ctx.lineTo(0, 0);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // Draw ghosts
+            ghosts.forEach(ghost => {
+                ctx.save();
+                ctx.translate(ghost.x, ghost.y);
+                
+                if (ghost.isDead) {
+                    // Draw eyes only
+                    ctx.fillStyle = 'white';
+                    ctx.beginPath(); ctx.arc(-4, -2, 4, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(4, -2, 4, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#0000ff';
+                    ctx.beginPath(); ctx.arc(-4, -2, 1.5, 0, Math.PI*2); ctx.fill();
+                    ctx.beginPath(); ctx.arc(4, -2, 1.5, 0, Math.PI*2); ctx.fill();
+                } else {
+                    // Flashing near end of power mode
+                    let color = ghost.color;
+                    if (isPowerMode) {
+                        color = '#0000FF'; // Blue
+                        // Flashing white near end of power mode
+                        if (powerModeTimer && Date.now() % 400 > 200) {
+                             // simplistic flash logic for last 2 seconds doesn't strictly work without tracking start time
+                             // Let's just make it standard blue 
+                        }
+                    }
+                    
+                    ctx.fillStyle = color;
+                    
+                    // Ghost Body
+                    ctx.beginPath();
+                    ctx.arc(0, -2, 10, Math.PI, 0); // Round Top
+                    ctx.lineTo(10, 10);
+                    // Tentacles
+                    ctx.lineTo(6, 7);
+                    ctx.lineTo(3, 10);
+                    ctx.lineTo(-3, 10);
+                    ctx.lineTo(-6, 7);
+                    ctx.lineTo(-10, 10);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Eyes
+                    if (!isPowerMode) {
+                        ctx.fillStyle = 'white';
+                        ctx.beginPath(); ctx.arc(-4, -4, 3, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.arc(4, -4, 3, 0, Math.PI*2); ctx.fill();
+                        
+                        ctx.fillStyle = '#0000ff';
+                        let ex=0, ey=0;
+                        if(ghost.vx > 0) ex=1; else if(ghost.vx < 0) ex=-1;
+                        if(ghost.vy > 0) ey=1; else if(ghost.vy < 0) ey=-1;
+                        
+                        ctx.beginPath(); ctx.arc(-4+ex, -4+ey, 1.5, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.arc(4+ex, -4+ey, 1.5, 0, Math.PI*2); ctx.fill();
+                    } else {
+                        // Frightened face
+                        ctx.fillStyle = '#ffcccc';
+                        ctx.beginPath(); ctx.arc(-3, -4, 1.5, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.arc(3, -4, 1.5, 0, Math.PI*2); ctx.fill();
+                        
+                        // wavy mouth
+                        ctx.strokeStyle = '#ffcccc';
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(-6, 3);
+                        ctx.lineTo(-3, 1);
+                        ctx.lineTo(0, 3);
+                        ctx.lineTo(3, 1);
+                        ctx.lineTo(6, 3);
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+            });
+
+            // Draw Particles
+            for(let i=particles.length-1; i>=0; i--) {
+                let p = particles[i];
+                if(hitStopTimer <= 0) {
+                    p.x += p.vx; p.y += p.vy;
+                    p.life -= p.decay;
+                }
+                if (p.life <= 0) { particles.splice(i, 1); continue; }
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+                ctx.globalAlpha = 1.0;
+            }
+
+            // Draw Popups
+            for(let i=popups.length-1; i>=0; i--) {
+                let p = popups[i];
+                if(hitStopTimer <= 0) {
+                    p.y -= 0.6;
+                    p.life -= 0.02;
+                }
+                if(p.life <= 0) { popups.splice(i,1); continue; }
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.font = "bold 18px 'Courier New', Courier, monospace";
+                ctx.textAlign = "center";
+                ctx.fillText(p.text, p.x, p.y);
+                ctx.globalAlpha = 1.0;
+            }
+            
+            ctx.restore(); // Restore shake translation
+        }
+
+        function gameOver(win) {
+            cancelAnimationFrame(gameLoop);
+            gameLoop = null;
+            gameOverScreen.style.display = 'block';
+            gameOverTitle.textContent = win ? 'YOU WIN!' : 'GAME OVER!';
+            gameOverTitle.style.color = win ? '#00ff00' : '#ff0000';
+            finalScoreElement.textContent = 'Final Score: ' + score;
+        }
+
+        function update() {
+            if(hitStopTimer > 0) {
+                hitStopTimer--;
+                render(); 
+                gameLoop = requestAnimationFrame(update);
+                return;
+            }
+
+            updatePlayer();
+            updateGhosts();
+            render();
+            
+            if (dotsTotal === 0 && hitStopTimer <= 0) {
+                nextLevel();
+                gameLoop = requestAnimationFrame(update);
+            } else {
+                gameLoop = requestAnimationFrame(update);
+            }
+        }
+
+        // Start the game automatically when the page loads
+        startGame();
+
+    </script>
+</body>
+</html>
